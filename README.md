@@ -23,7 +23,7 @@ and load them with `LSP name.lsp`.
 
 > If the original *OpenCAD LISP & IDE* plugin is installed, remove it first: both plugins register the same commands (`LSP`, `APPLOAD`, `OCIDE`, ...).
 
-## What is new in 1.0
+## Features
 
 **Entity access for every entity type**
 - `entget` returns standard entity lists for all entity types — ELLIPSE, SPLINE, POLYLINE, RAY, XLINE, 3DFACE, HATCH, MLINE, LEADER, IMAGE, REGION and the rest — beginning with `(-1 . <Entity name>)`. Nothing comes back as `UNKNOWN` any more.
@@ -41,6 +41,7 @@ Parameters follow the usual conventions (LINE = distance, ARC/CIRCLE = angle, EL
 - `(bpoly pt [ss])` — creates closed polylines around the region containing `pt` (outer boundary and islands) and returns the outer one.
 - `(oc-boundary pt [ss])` — the same search without creating entities: `(net-area (outer ring) (island ring) ...)`, rings as `(x y bulge)` lists.
 - `(oc-area-at pt [ss])` — the net area of the region around `pt` (outer minus islands).
+- `(oc-highlight pt [color])` — highlights that region's boundary on screen while the command waits for input and returns `(area perimeter)`; `(oc-highlight nil)` or `(redraw)` clears it. `grdraw` / `grvecs` / `redraw` draw temporary vectors the same way.
 
 Any mix of lines, arcs, circles, ellipses, polylines and splines that meet or cross forms a boundary. Areas of circular and elliptical boundaries are exact.
 

@@ -159,6 +159,8 @@ pub struct InteractiveCoordinator {
     pub pending_entities: Mutex<Vec<EntityType>>,
     pub doc_snapshot: Arc<Mutex<Option<CadDocument>>>,
     pub rubber_band: Mutex<RubberBandSpec>,
+    /// Temporary geometry from LISP (oc-highlight, grdraw); shown with every preview frame.
+    pub overlay: Mutex<Vec<PreviewWire>>,
     pub modal_dialog: Mutex<Option<ocs_plugin_api::dialog::DialogDef>>,
     pub pending_panel_updates: Mutex<Vec<(String, std::collections::HashMap<String, ocs_plugin_api::dialog::DialogValue>)>>,
     pub queued_commands: Mutex<Vec<String>>,
@@ -192,6 +194,7 @@ impl InteractiveCoordinator {
             pending_entities: Mutex::new(Vec::new()),
             doc_snapshot,
             rubber_band: Mutex::new(RubberBandSpec::None),
+            overlay: Mutex::new(Vec::new()),
             modal_dialog: Mutex::new(None),
             pending_panel_updates: Mutex::new(Vec::new()),
             queued_commands: Mutex::new(Vec::new()),
@@ -241,7 +244,21 @@ impl InteractiveCoordinator {
         }
     }
 
+    pub fn set_overlay(&self, wires: Vec<PreviewWire>) {
+        if let Ok(mut o) = self.overlay.lock() {
+            *o = wires;
+        }
+    }
+
     pub fn generate_preview_wires(&self, pt: [f64; 3]) -> Vec<PreviewWire> {
+        let mut wires = self.rubber_band_wires(pt);
+        if let Ok(o) = self.overlay.lock() {
+            wires.extend(o.iter().cloned());
+        }
+        wires
+    }
+
+    fn rubber_band_wires(&self, pt: [f64; 3]) -> Vec<PreviewWire> {
         let spec = if let Ok(rb) = self.rubber_band.lock() {
             rb.clone()
         } else {

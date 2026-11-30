@@ -2984,6 +2984,36 @@ impl CadBridge for OpenCadRustBridge {
         }
     }
 
+    fn set_overlay(&mut self, shapes: Vec<(lisp_cad::bridge::OverlayShape, [f32; 4])>) {
+        use lisp_cad::bridge::OverlayShape;
+        let wires: Vec<ocs_plugin_api::host::PreviewWire> = shapes
+            .into_iter()
+            .map(|(shape, color)| {
+                // Arcs and circles are sent as fine polylines (2 degree steps) so
+                // every renderer draws them the same way.
+                let arc_points = |center: [f64; 3], radius: f64, start: f64, end: f64| -> Vec<[f64; 3]> {
+                    let sweep = (end - start).abs();
+                    let n = ((sweep / 2f64.to_radians()).ceil() as usize).max(2);
+                    (0..=n)
+                        .map(|i| {
+                            let t = start + (end - start) * i as f64 / n as f64;
+                            [center[0] + radius * t.cos(), center[1] + radius * t.sin(), center[2]]
+                        })
+                        .collect()
+                };
+                let points = match shape {
+                    OverlayShape::Polyline(points) => points,
+                    OverlayShape::Arc { center, radius, start, end } => arc_points(center, radius, start, end),
+                    OverlayShape::Circle { center, radius } => arc_points(center, radius, 0.0, std::f64::consts::TAU),
+                };
+                ocs_plugin_api::host::PreviewWire::Polyline { points, color: Some(color) }
+            })
+            .collect();
+        if let Some(bridge) = active_interactive() {
+            bridge.coordinator.set_overlay(wires);
+        }
+    }
+
     fn curve_records(&self, handle: u64) -> Result<Vec<(i16, DxfValue)>, String> {
         let h = Handle::new(handle);
         let mut result = None;

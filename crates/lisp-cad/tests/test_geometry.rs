@@ -82,3 +82,36 @@ fn ellipse_and_arc_queries() {
     assert!((l - 10.0 * std::f64::consts::PI).abs() < 1e-9, "{l}");
     assert_eq!(eval_str("(vlax-curve-getPointAtParam (entlast) 4.0)", &mut env).unwrap(), Value::Nil);
 }
+
+#[test]
+fn highlight_returns_area_and_perimeter() {
+    let mut env = setup();
+    line(&mut env, (0.0, 0.0), (100.0, 0.0));
+    line(&mut env, (100.0, 0.0), (100.0, 50.0));
+    line(&mut env, (100.0, 50.0), (0.0, 50.0));
+    line(&mut env, (0.0, 50.0), (0.0, 0.0));
+    eval_str("(entmake '((0 . \"CIRCLE\") (10 30.0 25.0 0.0) (40 . 10.0)))", &mut env).unwrap();
+    let a = real(&mut env, "(car (oc-highlight '(10 10)))");
+    assert!((a - (5000.0 - 100.0 * std::f64::consts::PI)).abs() < 1e-8, "{a}");
+    let p = real(&mut env, "(cadr (oc-highlight '(10 10)))");
+    assert!((p - (300.0 + 20.0 * std::f64::consts::PI)).abs() < 1e-8, "{p}");
+    assert_eq!(eval_str("(oc-highlight nil)", &mut env).unwrap(), Value::Nil);
+    assert_eq!(eval_str("(oc-highlight '(500 500))", &mut env).unwrap(), Value::Nil);
+    assert_eq!(eval_str("(grdraw '(0 0) '(10 10) 1)", &mut env).unwrap(), Value::Nil);
+    assert_eq!(eval_str("(grvecs '(2 (0 0) (5 5) (5 5) (9 0)))", &mut env).unwrap(), Value::Nil);
+    assert_eq!(eval_str("(redraw)", &mut env).unwrap(), Value::Nil);
+}
+
+#[test]
+fn ring_shapes_split_lines_and_arcs() {
+    use lisp_cad::bridge::OverlayShape;
+    // square with one semicircular side
+    let ring = vec![[0.0, 0.0, 0.0], [10.0, 0.0, 1.0], [10.0, 10.0, 0.0], [0.0, 10.0, 0.0]];
+    let shapes = lisp_cad::geom_builtins::ring_shapes(&ring);
+    let arcs = shapes.iter().filter(|s| matches!(s, OverlayShape::Arc { .. })).count();
+    assert_eq!(arcs, 1);
+    if let Some(OverlayShape::Arc { radius, start, end, .. }) = shapes.iter().find(|s| matches!(s, OverlayShape::Arc { .. })) {
+        assert!((radius - 5.0).abs() < 1e-12);
+        assert!(((end - start) - std::f64::consts::PI).abs() < 1e-12);
+    }
+}

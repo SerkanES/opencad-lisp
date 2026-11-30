@@ -1474,6 +1474,24 @@ pub const API_DOCS: &[ApiDoc] = &[
         dxf_summary: None,
     },
     ApiDoc {
+        name: "oc-highlight",
+        signature: "(oc-highlight pt|nil [aci] [ss]) -> (net-area perimeter) | nil",
+        description: "Highlights the boundary of the closed area around pt (outer ring and islands) on screen while the command waits for input, and returns its net area and perimeter. (oc-highlight nil) clears the highlight.",
+        snippet: "(setq r (oc-highlight (getpoint \"\nPick interior point: \")))
+",
+        category: "Math & Geometry",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "grdraw",
+        signature: "(grdraw from to color [highlight]) / (grvecs vlist) / (redraw)",
+        description: "Draws temporary vectors (not part of the drawing) shown while the command waits for input; redraw clears them.",
+        snippet: "(grdraw '(0 0) '(100 100) 1)
+",
+        category: "Math & Geometry",
+        dxf_summary: None,
+    },
+    ApiDoc {
         name: "oc-area-at",
         signature: "(oc-area-at pt [ss]) -> real | nil",
         description: "Net area of the closed region around pt (outer boundary minus islands), or nil when pt is not inside a closed area.",

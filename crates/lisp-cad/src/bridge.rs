@@ -8,6 +8,16 @@ pub enum DxfValue {
     XData(Vec<(String, Vec<(i16, DxfValue)>)>),
 }
 
+/// Temporary on-screen geometry (highlights, `grdraw` vectors). Not part of the
+/// drawing: the host shows it while the command waits for input.
+#[derive(Clone, Debug, PartialEq)]
+pub enum OverlayShape {
+    Polyline(Vec<[f64; 3]>),
+    /// Counter-clockwise arc from `start` to `end` (radians).
+    Arc { center: [f64; 3], radius: f64, start: f64, end: f64 },
+    Circle { center: [f64; 3], radius: f64 },
+}
+
 pub trait CadBridge: Send + Sync {
     fn execute_command(&mut self, cmd: &str) -> Result<(), String>;
     fn execute_command_args(&mut self, args: &[String]) -> Result<(), String> {
@@ -31,6 +41,10 @@ pub trait CadBridge: Send + Sync {
     fn curve_records(&self, handle: u64) -> Result<Vec<(i16, DxfValue)>, String> {
         self.ent_get(handle, None)
     }
+
+    /// Replaces the temporary overlay with `shapes` (RGBA colors). Hosts that
+    /// cannot draw transient geometry ignore it.
+    fn set_overlay(&mut self, _shapes: Vec<(OverlayShape, [f32; 4])>) {}
 
     /// Handles of the curves BPOLY / OC-BOUNDARY may use as boundaries.
     fn boundary_candidates(&mut self) -> Vec<u64> {

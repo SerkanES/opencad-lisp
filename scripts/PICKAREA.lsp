@@ -1,6 +1,6 @@
 ;;; ===========================================================================
 ;;; PICKAREA.LSP  -  Area by clicking inside a closed region
-;;; Requires the OpenCAD LISP plugin 1.0 or later (oc-area-at, bpoly).
+;;; Requires the OpenCAD LISP plugin 1.1 or later (oc-highlight, bpoly).
 ;;; ---------------------------------------------------------------------------
 ;;; Click inside any closed area - lines, arcs, circles, ellipses, polylines
 ;;; (with arc segments), rectangles, splines, or any mix of them that meet or
@@ -8,7 +8,8 @@
 ;;; HATCH finds its boundary. Islands inside the region are subtracted.
 ;;;
 ;;; Commands
-;;;   PICKAREA  Click inside areas one after another; each area and the running
+;;;   PICKAREA  Click inside areas one after another. The measured boundary is
+;;;             highlighted; each area, its perimeter and the running
 ;;;             total are printed. Enter ends the command, prints the total and
 ;;;             copies it to the clipboard.
 ;;;   PASET     Settings: area multiplier (unit conversion), decimals, unit
@@ -30,26 +31,29 @@
 (defun pa:fmt (a) (rtos (* a *pa-scale*) 2 *pa-dec*))
 
 (defun c:PICKAREA ()
-  (if oc-area-at
+  (if oc-highlight
     (pa:run)
-    (alert "PICKAREA needs the OpenCAD LISP plugin 1.0 or later."))
+    (alert "PICKAREA needs the OpenCAD LISP plugin 1.1 or later."))
   (princ))
 
-(defun pa:run (/ pt a total n)
+(defun pa:run (/ pt res a total n)
   (setq total 0.0 n 0)
   (princ "\nPICKAREA - click inside closed areas, Enter to finish.")
-  (while (setq pt (getpoint "\nClick inside a closed area <Enter to finish>: "))
-    (if (setq a (oc-area-at pt))
+  (while (setq pt (getpoint "\nPick interior point <Enter to finish>: "))
+    ;; highlight the boundary that is measured; it stays lit until the next pick
+    (if (setq res (oc-highlight pt))
       (progn
-        (setq total (+ total a) n (1+ n))
-        (princ (strcat "\n  Area " (itoa n) " = " (pa:fmt a) *pa-suffix*
-                       "    Total = " (pa:fmt total) *pa-suffix*))
+        (setq a (car res) total (+ total a) n (1+ n))
+        (princ (strcat "\n  Area " (itoa n) ": " (pa:fmt a) *pa-suffix*
+                       "   Perimeter: " (rtos (cadr res) 2 *pa-dec*)
+                       "   Total: " (pa:fmt total) *pa-suffix*))
         (if (= *pa-keep* "Yes") (bpoly pt))
         (if (= *pa-label* "Yes")
           (entmake (list '(0 . "TEXT") (cons 10 pt) (cons 40 *pa-txth*)
                          (cons 1 (strcat (pa:fmt a) *pa-suffix*))
                          '(72 . 1) '(73 . 2) (cons 11 pt)))))
       (princ "\n  No closed area found around that point.")))
+  (redraw)
   (if (> n 0)
     (progn
       (set_clipboard (pa:fmt total))

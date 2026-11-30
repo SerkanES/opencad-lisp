@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 
 use lisp_core::{Env, LispError, Value};
 
-use crate::bridge::{CadBridge, DxfValue};
-use crate::geom::{find_boundary, Curve, P3};
+use crate::bridge::{CadBridge, DxfValue, OverlayShape};
+use crate::geom::{bulge_arc, find_boundary, Curve, P3};
 
 fn handle_of(v: &Value) -> Result<u64, LispError> {
     match v {
@@ -331,6 +331,63 @@ fn ss_arg(args: &[Value], idx: usize) -> Result<Option<u64>, LispError> {
     }
 }
 
+/// RGBA for an ACI color number (1-7 standard colors); others: highlight blue.
+fn aci_rgba(aci: Option<i64>) -> [f32; 4] {
+    match aci.unwrap_or(-1) {
+        1 => [1.0, 0.15, 0.15, 1.0],
+        2 => [1.0, 1.0, 0.1, 1.0],
+        3 => [0.1, 1.0, 0.1, 1.0],
+        4 => [0.1, 1.0, 1.0, 1.0],
+        5 => [0.2, 0.35, 1.0, 1.0],
+        6 => [1.0, 0.2, 1.0, 1.0],
+        7 | -1 | 0 => [1.0, 1.0, 1.0, 1.0],
+        _ => [0.35, 0.6, 1.0, 1.0],
+    }
+}
+
+/// Overlay shapes for a boundary ring of (x y bulge) vertices.
+pub fn ring_shapes(ring: &[[f64; 3]]) -> Vec<OverlayShape> {
+    let mut out = Vec::new();
+    let n = ring.len();
+    let mut run: Vec<[f64; 3]> = Vec::new();
+    for i in 0..n {
+        let p = [ring[i][0], ring[i][1], 0.0];
+        let q = [ring[(i + 1) % n][0], ring[(i + 1) % n][1], 0.0];
+        match bulge_arc(p, q, ring[i][2]) {
+            None => {
+                if run.is_empty() {
+                    run.push(p);
+                }
+                run.push(q);
+            }
+            Some((c, r, a0, sweep)) => {
+                if run.len() >= 2 {
+                    out.push(OverlayShape::Polyline(std::mem::take(&mut run)));
+                }
+                run.clear();
+                let (start, end) = if sweep >= 0.0 { (a0, a0 + sweep) } else { (a0 + sweep, a0) };
+                out.push(OverlayShape::Arc { center: c, radius: r, start, end });
+            }
+        }
+    }
+    if run.len() >= 2 {
+        out.push(OverlayShape::Polyline(run));
+    }
+    out
+}
+
+#[derive(Default)]
+struct Overlay {
+    highlight: Vec<(OverlayShape, [f32; 4])>,
+    vectors: Vec<(OverlayShape, [f32; 4])>,
+}
+
+fn publish(bridge: &Arc<Mutex<dyn CadBridge>>, ov: &Overlay) {
+    let mut all = ov.highlight.clone();
+    all.extend(ov.vectors.iter().cloned());
+    bridge.lock().unwrap().set_overlay(all);
+}
+
 pub fn register_geom_builtins(env: &mut Env, bridge: Arc<Mutex<dyn CadBridge>>) {
     macro_rules! curve_fn {
         ($name:expr, $min:expr, $max:expr, $exp:expr, |$c:ident, $args:ident| $body:expr) => {{
@@ -469,6 +526,86 @@ pub fn register_geom_builtins(env: &mut Env, bridge: Arc<Mutex<dyn CadBridge>>) 
             first.get_or_insert(h);
         }
         Ok(first.map(Value::Ename).unwrap_or(Value::Nil))
+    });
+
+    // ── temporary on-screen geometry ───────────────────────────────────────
+    let overlay = Arc::new(Mutex::new(Overlay::default()));
+
+    // (oc-highlight pt [aci]) -> (net-area perimeter) | nil ; (oc-highlight nil) clears.
+    // Shows the boundary of the closed area around pt (outer and islands)
+    // while the command waits for the next input.
+    let (b, ov) = (bridge.clone(), overlay.clone());
+    env.def_subr("OC-HIGHLIGHT", move |args, _| {
+        argc(args, 1, 3, "1 to 3 (point|nil [aci] [selection-set])")?;
+        let mut o = ov.lock().unwrap();
+        o.highlight.clear();
+        if args[0].is_nil() {
+            publish(&b, &o);
+            return Ok(Value::Nil);
+        }
+        let pt = point_arg(&args[0])?;
+        let aci = match args.get(1) {
+            Some(Value::Int(n)) => Some(*n),
+            _ => None,
+        };
+        let color = if aci.is_some() { aci_rgba(aci) } else { [0.35, 0.6, 1.0, 1.0] };
+        let curves = boundary_curves(&b, ss_arg(args, 2)?);
+        let res = find_boundary(&curves, pt);
+        if let Some(bd) = &res {
+            for ring in &bd.rings {
+                o.highlight.extend(ring_shapes(ring).into_iter().map(|s| (s, color)));
+            }
+        }
+        publish(&b, &o);
+        Ok(res.map(|bd| Value::from_slice(&[Value::Real(bd.area), Value::Real(bd.perimeter)])).unwrap_or(Value::Nil))
+    });
+
+    // (grdraw from to color [highlight])
+    let (b, ov) = (bridge.clone(), overlay.clone());
+    env.def_subr("GRDRAW", move |args, _| {
+        argc(args, 3, 4, "3 or 4 (from to color [highlight])")?;
+        let a = point_arg(&args[0])?;
+        let c = point_arg(&args[1])?;
+        let aci = match &args[2] { Value::Int(n) => Some(*n), _ => None };
+        let mut o = ov.lock().unwrap();
+        o.vectors.push((OverlayShape::Polyline(vec![a, c]), aci_rgba(aci)));
+        publish(&b, &o);
+        Ok(Value::Nil)
+    });
+
+    // (grvecs '(color from to [from to ...] color ...) [matrix])
+    let (b, ov) = (bridge.clone(), overlay.clone());
+    env.def_subr("GRVECS", move |args, _| {
+        argc(args, 1, 2, "1 or 2 (vector-list [matrix])")?;
+        let items = args[0].to_vec().unwrap_or_default();
+        let mut o = ov.lock().unwrap();
+        let mut color = aci_rgba(Some(7));
+        let mut pending: Option<P3> = None;
+        for it in items {
+            match it {
+                Value::Int(n) => color = aci_rgba(Some(n)),
+                other => {
+                    let p = point_arg(&other)?;
+                    match pending.take() {
+                        None => pending = Some(p),
+                        Some(a) => o.vectors.push((OverlayShape::Polyline(vec![a, p]), color)),
+                    }
+                }
+            }
+        }
+        publish(&b, &o);
+        Ok(Value::Nil)
+    });
+
+    // (redraw [ename [mode]]) clears the temporary overlay.
+    let (b, ov) = (bridge.clone(), overlay.clone());
+    env.def_subr("REDRAW", move |args, _| {
+        argc(args, 0, 2, "0 to 2 ([ename [mode]])")?;
+        let mut o = ov.lock().unwrap();
+        o.highlight.clear();
+        o.vectors.clear();
+        publish(&b, &o);
+        Ok(Value::Nil)
     });
 
     // vla-get-<prop> / vla-put-<prop> shortcuts for the common properties.

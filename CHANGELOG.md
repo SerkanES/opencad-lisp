@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- New `(oc-highlight pt [aci] [ss])`: finds the closed area around `pt`, shows its boundary (outer ring and islands, arcs drawn exactly) as temporary highlight geometry while the command waits for the next input, and returns `(net-area perimeter)`. `(oc-highlight nil)` clears it.
+- New standard temporary-graphics functions `grdraw`, `grvecs` and `redraw` (shown during interactive commands).
+- Boundary results now carry the exact perimeter (true curve lengths of the outer ring and islands).
+- `scripts/PICKAREA.lsp` highlights the measured boundary and prints area and perimeter.
+
 ## 1.0.0
 
 First release as **OpenCAD LISP** (plugin id `opencad.lisp`), continuing opencad-lisp-and-ide 0.5.0 with the LISP engine included in this repository.

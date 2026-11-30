@@ -2195,7 +2195,7 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "lisp-cad"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "lisp-core",
  "serde",
@@ -2205,7 +2205,7 @@ dependencies = [
 
 [[package]]
 name = "lisp-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "thiserror 2.0.21",
 ]
@@ -2907,7 +2907,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "opencad-lisp"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "fluent",
  "fluent-syntax",

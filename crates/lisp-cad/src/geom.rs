@@ -445,6 +445,15 @@ fn rec_pt(records: &[(i16, DxfValue)], code: i16) -> Option<P3> {
     })
 }
 
+/// Center, radius, start angle and signed sweep of the arc from `p` to `q`
+/// with polyline bulge `b` (XY plane). `None` for straight segments.
+pub fn bulge_arc(p: P3, q: P3, b: f64) -> Option<(P3, f64, f64, f64)> {
+    match bulge_seg(p, q, b) {
+        Seg::Conic { c, u, t0, t1, .. } => Some((c, norm(u), t0, t1 - t0)),
+        _ => None,
+    }
+}
+
 /// Circular arc from `p` to `q` with polyline bulge `b` (both in WCS, normal +Z
 /// unless `n` says otherwise).
 fn bulge_seg(p: P3, q: P3, b: f64) -> Seg {
@@ -858,6 +867,8 @@ pub struct Boundary {
     pub rings: Vec<Vec<RingVertex>>,
     /// Area enclosed by each ring (absolute values).
     pub ring_areas: Vec<f64>,
+    /// Total boundary length: outer ring plus islands (true curve lengths).
+    pub perimeter: f64,
 }
 
 /// A splittable piece of input geometry.
@@ -876,6 +887,8 @@ struct Edge {
     extra: f64,
     /// circle id (for merging chords back into exact polyline arcs), and its sweep a→b
     arc: Option<(usize, f64)>,
+    /// true length of the curve piece this chord stands for
+    len: f64,
 }
 
 struct Graph {
@@ -1131,6 +1144,7 @@ fn point_in_poly(p: P3, poly: &[P3]) -> bool {
 
 struct Face {
     area: f64,
+    length: f64,
     halves: Vec<usize>,
     poly: Vec<P3>,
     bbox: [f64; 4],
@@ -1204,7 +1218,8 @@ fn build_faces(prims: &mut [Prim], tol: f64) -> (Graph, Vec<Face>) {
                 }
                 list.push(canon);
                 let arc = circle.map(|(_, _, _)| (pid, span * (c[1] - c[0])));
-                g.edges.push(Edge { a, b, extra, arc });
+                let len = pr.seg.length(c[0], c[1]);
+                g.edges.push(Edge { a, b, extra, arc, len });
             }
         }
     }
@@ -1225,13 +1240,14 @@ fn build_faces(prims: &mut [Prim], tol: f64) -> (Graph, Vec<Face>) {
             continue;
         }
         let mut h = start;
-        let mut face = Face { area: 0.0, halves: Vec::new(), poly: Vec::new(), bbox: [f64::MAX, f64::MAX, f64::MIN, f64::MIN] };
+        let mut face = Face { area: 0.0, length: 0.0, halves: Vec::new(), poly: Vec::new(), bbox: [f64::MAX, f64::MAX, f64::MIN, f64::MIN] };
         let mut guard = 0;
         loop {
             visited[h] = true;
             let (a, b, extra, _) = g.half(h);
             let (pa, pb) = (g.verts[a], g.verts[b]);
             face.area += 0.5 * cross_z(pa, pb) + extra;
+            face.length += g.edges[h / 2].len;
             face.halves.push(h);
             face.poly.push(pa);
             if extra.abs() > 0.0 {
@@ -1383,14 +1399,16 @@ fn region_from(prims: &mut [Prim], pt: P3, tol: f64) -> Option<(Boundary, [f64; 
         })
         .collect();
     let mut area = of.area;
+    let mut perimeter = of.length;
     let mut rings = vec![face_ring(&g, &of.halves)];
     let mut ring_areas = vec![of.area];
     for &i in &islands {
         area += faces[i].area;
+        perimeter += faces[i].length;
         rings.push(face_ring(&g, &faces[i].halves));
         ring_areas.push(faces[i].area.abs());
     }
-    Some((Boundary { area, rings, ring_areas }, of.bbox))
+    Some((Boundary { area, rings, ring_areas, perimeter }, of.bbox))
 }
 
 #[cfg(test)]
@@ -1508,6 +1526,9 @@ mod tests {
         assert!(b.rings[0].len() <= 4, "{:?}", b.rings[0]);
         let b = find_boundary(&cs, [80.0, 25.0, 0.0]).unwrap();
         assert!(close(b.area, 2000.0, 1e-12));
+        assert!(close(b.perimeter, 180.0, 1e-12));
+        let b = find_boundary(&cs, [10.0, 10.0, 0.0]).unwrap();
+        assert!(close(b.perimeter, 220.0 + 20.0 * PI, 1e-9), "{}", b.perimeter);
         assert!(find_boundary(&cs, [500.0, 500.0, 0.0]).is_none());
     }
 
