@@ -83,3 +83,19 @@ fn backslash_in_string_literals() {
     // an unknown escape keeps only the character
     assert_eq!(eval_str(r#"(strlen "{\H}")"#, &mut env).unwrap(), Value::Int(3));
 }
+
+/// Runs the external routine's command against a TEXT holding a number.
+#[test]
+fn optional_external_routine_runs() {
+    let Ok(path) = std::env::var("OCL_CLASSIC_LSP") else { return };
+    let Ok(cmd) = std::env::var("OCL_CLASSIC_CMD") else { return };
+    let bytes = std::fs::read(&path).unwrap();
+    let src: String = bytes.iter().map(|&b| b as char).collect();
+    let mut env = setup();
+    eval_str(&src, &mut env).unwrap();
+    eval_str("(entmake '((0 . \"TEXT\") (10 0.0 0.0 0.0) (40 . 2.5) (1 . \"12.5\")))", &mut env).unwrap();
+    let r = eval_str(&format!("({cmd})"), &mut env);
+    if let Err(e) = &r {
+        panic!("command failed: {e}\n{:?}", lisp_core::error::get_last_error_diagnostic());
+    }
+}

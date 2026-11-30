@@ -9,6 +9,7 @@ Support for classic routines that use dialogs and the object model.
 - **Document objects**: `ModelSpace` / `PaperSpace` with `vla-AddLine`, `vla-AddCircle`, `vla-AddArc`, `vla-AddPoint`, `vla-AddText`, `vla-AddMText`, `vla-AddLightWeightPolyline` (also through `vlax-invoke`).
 - `vlax-3d-point`, `trans`, `tblobjname`, `vl-filename-mktemp`, `vla-get-MTextAttribute`; constants `:vlax-true`, `:vlax-false`, `actrue`, `acfalse`; `getvar` reports `UNDOCTL`, `CVPORT`, `ERRNO`, `TILEMODE`.
 - `function` special form.
+- **Dynamic scoping**: a called function sees the local variables of its caller (the dialect's semantics), so helpers that `set` a caller's variable, like many published routines do, work.
 
 ## 1.1.2
 

@@ -1013,7 +1013,11 @@ pub fn apply_with_depth(
             };
             let _frame_guard = ActiveFrameGuard(pushed);
 
-            let call_env = Env::with_parent(user_fn.env.clone());
+            // Dynamic scoping (the dialect's semantics): the function's locals sit on
+            // top of the caller's environment, so callees see the caller's locals
+            // (e.g. `(set 'var value)` from a helper assigns the caller's variable).
+            let _ = &user_fn.env;
+            let call_env = Env::with_parent(env.clone());
 
             // Bind formal parameters
             for (i, param) in user_fn.params.iter().enumerate() {

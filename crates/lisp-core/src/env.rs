@@ -33,12 +33,18 @@ impl Env {
 
     pub fn get(&self, sym: &Symbol) -> Option<Value> {
         if let Some(val) = self.bindings.get(sym) {
-            Some(val.clone())
-        } else if let Some(parent) = &self.parent {
-            parent.borrow().get(sym)
-        } else {
-            None
+            return Some(val.clone());
         }
+        // Iterative walk: with dynamic scoping the chain is as deep as the call stack.
+        let mut cur = self.parent.clone();
+        while let Some(e) = cur {
+            let b = e.borrow();
+            if let Some(val) = b.bindings.get(sym) {
+                return Some(val.clone());
+            }
+            cur = b.parent.clone();
+        }
+        None
     }
 
     pub fn set_local(&mut self, sym: Symbol, val: Value) {

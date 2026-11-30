@@ -396,6 +396,17 @@ mod tests {
     }
 
     #[test]
+    fn functions_see_caller_locals() {
+        let mut env = create_default_env();
+        eq_of("(defun helper (sym) (set sym 7) (setq seen outer))", &mut env);
+        eq_of("(defun caller (/ result outer) (setq outer 3) (helper 'result) result)", &mut env);
+        assert_eq!(eq_of("(caller)", &mut env), Value::Int(7));
+        assert_eq!(eq_of("seen", &mut env), Value::Int(3));
+        // the caller's local did not leak into the global scope
+        assert_eq!(eq_of("result", &mut env), Value::Nil);
+    }
+
+    #[test]
     fn foreach_variable_is_local() {
         let mut env = create_default_env();
         eq_of("(setq f 42)", &mut env);
