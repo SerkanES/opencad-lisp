@@ -3011,6 +3011,10 @@ impl CadBridge for OpenCadRustBridge {
             .collect();
         if let Some(bridge) = active_interactive() {
             bridge.coordinator.set_overlay(wires);
+            // The host asks for preview geometry only when the cursor moves, so
+            // a highlight set right after a click would stay hidden until the
+            // mouse moves. Nudge the cursor one pixel and back to refresh it.
+            nudge_cursor();
         }
     }
 
@@ -3990,6 +3994,37 @@ fn dimension_dxf_name(d: &CadDimension) -> &'static str {
         _ => "DIMENSION",
     }
 }
+
+/// Moves the OS cursor one pixel and back (after a short delay) so the host
+/// receives a cursor-move event and redraws the interactive preview.
+#[cfg(windows)]
+fn nudge_cursor() {
+    #[repr(C)]
+    struct PointL {
+        x: i32,
+        y: i32,
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetCursorPos(p: *mut PointL) -> i32;
+        fn SetCursorPos(x: i32, y: i32) -> i32;
+    }
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_millis(40));
+        let mut p = PointL { x: 0, y: 0 };
+        // SAFETY: plain Win32 calls with a valid out-pointer.
+        unsafe {
+            if GetCursorPos(&mut p) != 0 {
+                SetCursorPos(p.x + 1, p.y);
+                std::thread::sleep(Duration::from_millis(15));
+                SetCursorPos(p.x, p.y);
+            }
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn nudge_cursor() {}
 
 /// Previous direct converter, still used for DIMENSION entity lists.
 pub(crate) fn legacy_entity_to_dxf(ent: &EntityType) -> Vec<(i16, DxfValue)> {

@@ -47,7 +47,7 @@ jobs:
       # 1. Checkout (the LISP engine is part of this repository; the host API
       #    crate is a git dependency pinned to the OpenCAD Studio release tag)
       - name: Checkout opencad-lisp
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag || github.ref }}
           path: opencad-lisp
@@ -120,7 +120,7 @@ jobs:
       # 5. Upload all artifacts to the GitHub Release (on tag pushes or manual tag dispatch)
       - name: Publish Release Assets
         if: startsWith(github.ref, 'refs/tags/') || inputs.tag != ''
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
           files: |

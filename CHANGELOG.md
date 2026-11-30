@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1
+
+- `oc-highlight`, `grdraw` and `grvecs` show their geometry immediately; previously it appeared only after the mouse moved.
+- `scripts/PICKAREA.lsp`: after each interior pick it asks for a label position (Enter skips the label, Esc ends the command) and writes an MTEXT label with the area (optionally the perimeter); no running total. New PASET options for length units and the perimeter line.
+- Release workflow uses the Node.js 24 versions of its actions.
+
 ## 1.1.0
 
 - New `(oc-highlight pt [aci] [ss])`: finds the closed area around `pt`, shows its boundary (outer ring and islands, arcs drawn exactly) as temporary highlight geometry while the command waits for the next input, and returns `(net-area perimeter)`. `(oc-highlight nil)` clears it.
