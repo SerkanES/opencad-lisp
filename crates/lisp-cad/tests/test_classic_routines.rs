@@ -73,3 +73,13 @@ fn optional_external_routine_loads() {
         assert_eq!(eval_str("dt", &mut env).unwrap(), Value::Str("Total 145.75".into()));
     }
 }
+
+#[test]
+fn backslash_in_string_literals() {
+    let mut env = setup();
+    let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/backslash.lsp")).unwrap();
+    assert_eq!(eval_str(&src, &mut env).unwrap(), Value::Int(4));
+    assert_eq!(eval_str(r#"(strlen "{\\H}")"#, &mut env).unwrap(), Value::Int(4));
+    // an unknown escape keeps only the character
+    assert_eq!(eval_str(r#"(strlen "{\H}")"#, &mut env).unwrap(), Value::Int(3));
+}
