@@ -860,7 +860,14 @@ pub fn register_cad_builtins(env: &mut Env, bridge: Arc<Mutex<dyn CadBridge>>) {
             Ok(DxfValue::Point(pt)) => Ok(Value::from_slice(&[Value::Real(pt[0]), Value::Real(pt[1]), Value::Real(pt[2])])),
             Ok(DxfValue::Handle(h)) => Ok(Value::Str(format!("{:X}", h))),
             Ok(DxfValue::XData(_)) => Ok(Value::Nil),
-            Err(_) => Ok(Value::Nil),
+            // read-only status variables that the host does not report
+            Err(_) => Ok(match name.to_ascii_uppercase().as_str() {
+                "UNDOCTL" => Value::Int(5),
+                "CVPORT" => Value::Int(2),
+                "ERRNO" => Value::Int(0),
+                "TILEMODE" => Value::Int(1),
+                _ => Value::Nil,
+            }),
         }
     });
 
@@ -1289,5 +1296,7 @@ pub fn register_cad_builtins(env: &mut Env, bridge: Arc<Mutex<dyn CadBridge>>) {
     });
 
     crate::geom_builtins::register_geom_builtins(env, bridge.clone());
+    crate::com_builtins::register_com_builtins(env, bridge.clone());
+    crate::dcl::register_dcl_builtins(env, bridge.clone());
     crate::ui_builtins::register_ui_builtins(env, bridge);
 }

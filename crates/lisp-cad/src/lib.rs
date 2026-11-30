@@ -1,5 +1,7 @@
 pub mod bridge;
 pub mod cad_builtins;
+pub mod com_builtins;
+pub mod dcl;
 pub mod dxf;
 pub mod geom;
 pub mod geom_builtins;

@@ -47,6 +47,8 @@ Any mix of lines, arcs, circles, ellipses, polylines and splines that meet or cr
 
 **Object properties** — `vlax-get-property` and new `vla-get-<Property>` / `vla-put-<Property>` shortcuts for Area, Length, Center, Radius, Diameter, StartPoint, EndPoint, StartAngle, EndAngle, MajorAxis, MinorAxis, RadiusRatio, Coordinates, Closed, Normal, TextString, InsertionPoint, Height, Rotation, Name, Layer, Color, Linetype, ObjectName and more.
 
+**Dialogs and object model** — DCL dialogs (`load_dialog`, `new_dialog`, `start_dialog`, `action_tile`, `set_tile`, `get_tile`, lists, image tiles) are shown as native dialogs; `VBScript.RegExp` objects, ModelSpace/PaperSpace `Add*` methods, `vlax-3d-point`, `trans`, `tblobjname`, `vl-filename-mktemp` and the `:vlax-true` / `actrue` constants are available, so many classic routines run unchanged.
+
 **Language fixes**
 - `foreach` keeps its loop variable local (an outer variable of the same name is no longer overwritten).
 - `=` and `/=` accept any values (`(/= T nil)`, strings, enames) and any number of arguments.

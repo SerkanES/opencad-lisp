@@ -126,7 +126,8 @@ pub fn eval_with_depth(
             if let Value::Sym(ref op_sym) = car {
                 let op_name = op_sym.as_str();
                 match op_name {
-                    "QUOTE" => {
+                    // (function f) is quote for functions: the argument is returned unevaluated.
+                    "QUOTE" | "FUNCTION" => {
                         let args = cdr
                             .to_vec()
                             .ok_or_else(|| LispError::Syntax("Invalid quote syntax".into()))?;

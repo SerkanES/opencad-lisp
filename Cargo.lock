@@ -2195,9 +2195,10 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "lisp-cad"
-version = "1.1.2"
+version = "1.2.0"
 dependencies = [
  "lisp-core",
+ "regex",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -2205,7 +2206,7 @@ dependencies = [
 
 [[package]]
 name = "lisp-core"
-version = "1.1.2"
+version = "1.2.0"
 dependencies = [
  "thiserror 2.0.21",
 ]
@@ -2907,7 +2908,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "opencad-lisp"
-version = "1.1.2"
+version = "1.2.0"
 dependencies = [
  "fluent",
  "fluent-syntax",
@@ -3465,6 +3466,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "580c875845b41ecb1564ad1ae4703044cef774145e3d7a94dc2b3fa7c97868fd"
 dependencies = [
  "bitflags 2.13.2",
+]
+
+[[package]]
+name = "regex"
+version = "1.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f020237b6c8eed93db2e2cb53c00c60a8e1bc73da7d073199a1180401450218d"
+dependencies = [
+ "aho-corasick",
+ "memchr",
+ "regex-automata",
+ "regex-syntax",
 ]
 
 [[package]]

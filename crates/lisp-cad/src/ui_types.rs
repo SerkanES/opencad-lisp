@@ -110,6 +110,13 @@ pub enum DialogControl {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         align_h: Option<HorizontalAlign>,
     },
+    /// An SVG picture (DCL image tiles).
+    Svg {
+        id: String,
+        svg: String,
+        #[serde(default)]
+        height: Option<f32>,
+    },
 }
 
 impl DialogControl {
@@ -125,6 +132,7 @@ impl DialogControl {
             | Self::FilePicker { id, .. }
             | Self::Fields { id, .. }
             | Self::Table { id, .. }
+            | Self::Svg { id, .. }
             | Self::Button { id, .. } => Some(id.as_str()),
         }
     }

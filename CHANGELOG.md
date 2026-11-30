@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0
+
+Support for classic routines that use dialogs and the object model.
+
+- **DCL dialogs**: `load_dialog`, `unload_dialog`, `new_dialog`, `start_dialog`, `done_dialog`, `term_dialog`, `action_tile`, `set_tile`, `get_tile`, `get_attr`, `mode_tile`, `client_data_tile`, `start_list` / `add_list` / `end_list`, `start_image` / `vector_image` / `fill_image` / `end_image`, `dimx_tile` / `dimy_tile`. DCL files (including user prototypes and `ok_cancel`, `errtile`, ...) are shown as native dialogs; action expressions run with `$key`, `$value`, `$reason`, `$data`.
+- **RegExp object**: `(vlax-create-object "VBScript.RegExp")` with `Pattern`, `Global`, `IgnoreCase`, `MultiLine` and `Replace`, `Test`, `Execute`; `vlax-release-object`, `vlax-object-released-p`.
+- **Document objects**: `ModelSpace` / `PaperSpace` with `vla-AddLine`, `vla-AddCircle`, `vla-AddArc`, `vla-AddPoint`, `vla-AddText`, `vla-AddMText`, `vla-AddLightWeightPolyline` (also through `vlax-invoke`).
+- `vlax-3d-point`, `trans`, `tblobjname`, `vl-filename-mktemp`, `vla-get-MTextAttribute`; constants `:vlax-true`, `:vlax-false`, `actrue`, `acfalse`; `getvar` reports `UNDOCTL`, `CVPORT`, `ERRNO`, `TILEMODE`.
+- `function` special form.
+
 ## 1.1.2
 
 - `getpoint` honours `initget` keywords: at a prompt such as `Pick point or [Prefix/Suffix]:` the user can type a keyword (or its abbreviation) and `getpoint` returns it as a string; typed coordinates (`10,20`) are still points. Invalid keywords are reported and the prompt repeats.
