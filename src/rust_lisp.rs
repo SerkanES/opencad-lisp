@@ -3359,6 +3359,58 @@ impl CadBridge for OpenCadRustBridge {
         Ok(res)
     }
 
+    fn get_point_or_keyword(
+        &mut self,
+        base_pt: Option<[f64; 3]>,
+        prompt: &str,
+    ) -> Result<Option<lisp_cad::bridge::PointInput>, String> {
+        use lisp_cad::bridge::PointInput;
+        let (bits, keywords) = self.init_get_state.clone().unwrap_or((0, String::new()));
+        let kws = parse_initget_keywords(&keywords);
+        if kws.is_empty() {
+            return Ok(self.get_point(base_pt, prompt)?.map(PointInput::Point));
+        }
+        self.init_get_state = None;
+        flush_lisp_output();
+        let bridge = if let Some(b) = active_interactive() {
+            b
+        } else {
+            let base_h = with_host(|h| h.document().next_handle()).unwrap_or(100);
+            let doc = with_host(|h| Some(h.document().clone())).unwrap_or(None);
+            let (b, cmd_box) = LispInteractiveBridge::new(prompt.to_string(), InteractionMode::Point, base_h, doc);
+            set_active_interactive(Some(b.clone()));
+            if let Some(tx) = crate::context::get_worker_tx() {
+                let _ = tx.send(WorkerMsg::InteractiveStarted(cmd_box));
+            }
+            b
+        };
+        let listing = kws.iter().map(|k| k.name.as_str()).collect::<Vec<_>>().join("/");
+        loop {
+            let rb = base_pt.map(|from| RubberBandSpec::Line { from, color: None });
+            let p = if prompt.is_empty() { None } else { Some(prompt) };
+            match bridge.get_point_or_text(p, rb) {
+                Some(Ok(pt)) => {
+                    self.sysvars.insert("LASTPOINT".into(), DxfValue::Point(pt));
+                    return Ok(Some(PointInput::Point(pt)));
+                }
+                Some(Err(text)) => {
+                    if text.trim().is_empty() {
+                        if bits & 1 != 0 {
+                            emit_interactive_output(&format!("Point or option keyword required. Options: {listing}"));
+                            continue;
+                        }
+                        return Ok(None);
+                    }
+                    if let Some(k) = match_initget_keyword(&kws, &text) {
+                        return Ok(Some(PointInput::Keyword(k)));
+                    }
+                    emit_interactive_output(&format!("Invalid option keyword. Options: {listing}"));
+                }
+                None => return Ok(None),
+            }
+        }
+    }
+
     fn get_dist(&mut self, base_pt: Option<[f64; 3]>, prompt: &str) -> Result<Option<f64>, String> {
         self.init_get_state = None;
         flush_lisp_output();

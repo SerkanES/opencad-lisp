@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.2
+
+- `getpoint` honours `initget` keywords: at a prompt such as `Pick point or [Prefix/Suffix]:` the user can type a keyword (or its abbreviation) and `getpoint` returns it as a string; typed coordinates (`10,20`) are still points. Invalid keywords are reported and the prompt repeats.
+- `scripts/PICKAREA.lsp`: label prefix and suffix set from the point prompt (`Prefix` / `Suffix`), kept for the session; the label is `<prefix>: <area> <suffix>`, or just the number.
+
 ## 1.1.1
 
 - `oc-highlight`, `grdraw` and `grvecs` show their geometry immediately; previously it appeared only after the mouse moved.

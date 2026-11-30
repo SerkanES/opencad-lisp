@@ -8,6 +8,13 @@ pub enum DxfValue {
     XData(Vec<(String, Vec<(i16, DxfValue)>)>),
 }
 
+/// Answer to a point prompt that also accepts `initget` keywords.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PointInput {
+    Point([f64; 3]),
+    Keyword(String),
+}
+
 /// Temporary on-screen geometry (highlights, `grdraw` vectors). Not part of the
 /// drawing: the host shows it while the command waits for input.
 #[derive(Clone, Debug, PartialEq)]
@@ -71,6 +78,11 @@ pub trait CadBridge: Send + Sync {
     fn ss_memb(&self, ename: u64, ss_handle: u64) -> bool;
 
     fn get_point(&mut self, base_pt: Option<[f64; 3]>, prompt: &str) -> Result<Option<[f64; 3]>, String>;
+    /// `getpoint` honouring `initget` keywords: returns a point or the
+    /// matched keyword. Hosts without keyword support fall back to points.
+    fn get_point_or_keyword(&mut self, base_pt: Option<[f64; 3]>, prompt: &str) -> Result<Option<PointInput>, String> {
+        Ok(self.get_point(base_pt, prompt)?.map(PointInput::Point))
+    }
     fn get_dist(&mut self, base_pt: Option<[f64; 3]>, prompt: &str) -> Result<Option<f64>, String>;
     fn get_string(&mut self, has_spaces: bool, prompt: &str) -> Result<Option<String>, String>;
     fn get_int(&mut self, prompt: &str) -> Result<Option<i64>, String>;

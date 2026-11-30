@@ -644,8 +644,9 @@ pub fn register_cad_builtins(env: &mut Env, bridge: Arc<Mutex<dyn CadBridge>>) {
         }
 
         let mut br = b.lock().unwrap();
-        match br.get_point(base_pt, prompt).map_err(LispError::Cad)? {
-            Some(pt) => Ok(Value::from_slice(&[Value::Real(pt[0]), Value::Real(pt[1]), Value::Real(pt[2])])),
+        match br.get_point_or_keyword(base_pt, prompt).map_err(LispError::Cad)? {
+            Some(crate::bridge::PointInput::Point(pt)) => Ok(Value::from_slice(&[Value::Real(pt[0]), Value::Real(pt[1]), Value::Real(pt[2])])),
+            Some(crate::bridge::PointInput::Keyword(k)) => Ok(Value::Str(k)),
             None => Ok(Value::Nil),
         }
     });

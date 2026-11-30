@@ -159,6 +159,8 @@ pub struct InteractiveCoordinator {
     pub pending_entities: Mutex<Vec<EntityType>>,
     pub doc_snapshot: Arc<Mutex<Option<CadDocument>>>,
     pub rubber_band: Mutex<RubberBandSpec>,
+    /// A point prompt that also accepts typed keywords (getpoint after initget).
+    pub point_accepts_text: AtomicBool,
     /// Temporary geometry from LISP (oc-highlight, grdraw); shown with every preview frame.
     pub overlay: Mutex<Vec<PreviewWire>>,
     pub modal_dialog: Mutex<Option<ocs_plugin_api::dialog::DialogDef>>,
@@ -194,6 +196,7 @@ impl InteractiveCoordinator {
             pending_entities: Mutex::new(Vec::new()),
             doc_snapshot,
             rubber_band: Mutex::new(RubberBandSpec::None),
+            point_accepts_text: AtomicBool::new(false),
             overlay: Mutex::new(Vec::new()),
             modal_dialog: Mutex::new(None),
             pending_panel_updates: Mutex::new(Vec::new()),
@@ -815,6 +818,10 @@ impl InteractiveCoordinator {
             Some(InteractionMode::Text { free_text: false }) => {
                 ocs_plugin_api::host::InteractiveInputKind::SingleToken
             }
+            Some(InteractionMode::Point) if self.point_accepts_text.load(Ordering::SeqCst) => {
+                // clicks still arrive as points; typed keywords reach on_text_input
+                ocs_plugin_api::host::InteractiveInputKind::SingleToken
+            }
             _ => ocs_plugin_api::host::InteractiveInputKind::Point,
         }
     }
@@ -824,14 +831,21 @@ impl InteractiveCoordinator {
         if self.is_done() || self.get_error().is_some() {
             return CommandStep::Cancel;
         }
-        let is_text = matches!(
-            self.mode.lock().ok().map(|m| *m),
-            Some(InteractionMode::Text { .. })
-        );
-        if !is_text {
+        let mode = self.mode.lock().ok().map(|m| *m);
+        let is_text = matches!(mode, Some(InteractionMode::Text { .. }));
+        let point_text = mode == Some(InteractionMode::Point) && self.point_accepts_text.load(Ordering::SeqCst);
+        if !is_text && !point_text {
             return CommandStep::NeedPoint;
         }
         let tx = self.tx.lock().unwrap_or_else(|e| e.into_inner());
+        // typed coordinates ("10,20" / "10,20,5") at a point-or-keyword prompt are points
+        if point_text {
+            let nums: Vec<f64> = text.split(',').filter_map(|t| t.trim().parse::<f64>().ok()).collect();
+            if (nums.len() == 2 || nums.len() == 3) && text.split(',').count() == nums.len() {
+                let _ = tx.send(InteractiveResponse::Point([nums[0], nums[1], *nums.get(2).unwrap_or(&0.0)]));
+                return self.wait_for_step();
+            }
+        }
         let _ = tx.send(InteractiveResponse::Text(text.to_string()));
         self.wait_for_step()
     }
@@ -1102,6 +1116,36 @@ impl LispInteractiveBridge {
             }
         };
         drop(rx);
+        self.coordinator.set_rubber_band(RubberBandSpec::None);
+        self.restore_focus_to_ide_after_input(debug_active);
+        res
+    }
+
+    /// Point prompt that also accepts typed text: `Ok(Some(Ok(pt)))` for a
+    /// point, `Ok(Some(Err(text)))` for typed text, `Ok(None)` for Enter/cancel.
+    pub fn get_point_or_text(
+        &self,
+        prompt: Option<&str>,
+        rubber_band: Option<RubberBandSpec>,
+    ) -> Option<Result<[f64; 3], String>> {
+        if let Some(p) = prompt {
+            self.coordinator.set_prompt(p.to_string());
+        }
+        self.coordinator.point_accepts_text.store(true, Ordering::SeqCst);
+        self.coordinator.set_mode(InteractionMode::Point);
+        if let Some(rb) = rubber_band {
+            self.coordinator.set_rubber_band(rb);
+        }
+        self.check_advance_step();
+        let debug_active = self.switch_focus_to_cad_for_input();
+        let rx = self.rx.lock().unwrap_or_else(|e| e.into_inner());
+        let res = match rx.recv() {
+            Ok(InteractiveResponse::Point(pt)) => Some(Ok(pt)),
+            Ok(InteractiveResponse::Text(t)) => Some(Err(t)),
+            _ => None,
+        };
+        drop(rx);
+        self.coordinator.point_accepts_text.store(false, Ordering::SeqCst);
         self.coordinator.set_rubber_band(RubberBandSpec::None);
         self.restore_focus_to_ide_after_input(debug_active);
         res
