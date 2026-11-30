@@ -1,0 +1,28 @@
+# Changelog
+
+## 1.0.0
+
+First release as **OpenCAD LISP** (plugin id `opencad.lisp`), continuing opencad-lisp-and-ide 0.5.0 with the LISP engine included in this repository.
+
+### Entities
+- `entget` covers every entity type. Common types (LINE, POINT, CIRCLE, ARC, ELLIPSE, LWPOLYLINE, POLYLINE, SPLINE, TEXT, MTEXT, INSERT, SOLID, TRACE, 3DFACE, RAY, XLINE, DIMENSION) are converted directly; all others through the codec's DXF writer. Lists start with `(-1 . <Entity name>)` and carry the subclass markers (`100`).
+- `entmake`/`entmakex`: added ELLIPSE, SPLINE (control points, knots, weights or fit points), RAY, XLINE, 3DFACE, TRACE, TEXT justification, MTEXT width/attachment/rotation, INSERT arrays, linetype and visibility; every other entity type through the codec's DXF reader.
+- Fixed: LWPOLYLINE bulges (42) and widths (40/41) were assigned to the following vertex.
+- `entmod` rebuilds the entity from a full list, keeping its handle, owner and extended data; partial lists still update the given codes.
+- `entnext` walks the drawing (it always returned nil).
+- **Breaking:** angle groups (50–58) are radians in `entget`, `entmake` and `entmod`, as in standard entity lists (they were degrees before).
+- Entity-name group codes (-1, -2, 330–369) are returned and accepted as enames.
+
+### Geometry
+- New exact curve engine (`crates/lisp-cad/src/geom.rs`) for lines, arcs, circles, ellipses, bulged polylines, 3D polylines, rational B-splines, rays and xlines.
+- All `vlax-curve-*` functions rewritten on it; added `getArea`, `getDistAtPoint`, `getParamAtPoint`, `getSecondDeriv`, `getClosestPointToProjection`, `isPeriodic`, `isPlanar`. Parameters follow the standard conventions; out-of-range queries return nil.
+- New `bpoly`, `oc-boundary` and `oc-area-at`: hatch-style boundary search with islands and exact areas.
+- `vlax-get-property` returns geometric, text and block properties; new `vla-get-<Property>` / `vla-put-<Property>` functions.
+
+### Language
+- `foreach` binds its loop variable locally.
+- `=` and `/=` compare any values and accept more than two arguments.
+
+### Packaging
+- Single self-contained repository; `ocs_plugin_api` is a git dependency pinned to the OpenCAD Studio release tag.
+- Release assets: `opencad.lisp-<platform>.zip` and `plugin.toml`.

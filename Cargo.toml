@@ -1,0 +1,68 @@
+[workspace]
+resolver = "2"
+members = [".", "crates/lisp-core", "crates/lisp-cad"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "GPL-3.0-only"
+authors = ["OpenCAD LISP contributors"]
+
+[workspace.dependencies]
+thiserror = "2.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[package]
+name = "opencad-lisp"
+version = "1.0.0"
+edition = "2021"
+description = "OpenCAD LISP runtime, script runner and OCIDE editor plugin for OpenCAD Studio"
+license = "GPL-3.0-only"
+
+[lib]
+name = "opencad_lisp"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "opencad_lisp_ide"
+path = "src/bin/opencad_lisp_ide.rs"
+required-features = ["ide-gui"]
+
+[features]
+default = []
+ide-gui = ["dep:iced", "dep:iced_aw", "dep:fontdb", "dep:rfd"]
+python = ["dep:pyo3"]
+
+[dependencies]
+ocs_plugin_api = { git = "https://github.com/HakanSeven12/OpenCADStudio.git", tag = "v2026.48", features = ["host"] }
+pyo3 = { version = "0.23", features = ["auto-initialize"], optional = true }
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+i18n-embed = { version = "0.16", features = ["fluent-system", "desktop-requester"] }
+fluent = "0.17"
+rust-embed = "8"
+lisp-core = { path = "crates/lisp-core" }
+lisp-cad = { path = "crates/lisp-cad" }
+iced = { git = "https://github.com/iced-rs/iced.git", rev = "23604ff22ab0aad9e00b9327cb7b8546ed84db39", features = ["svg", "advanced", "canvas", "smol", "markdown", "highlighter"], optional = true }
+iced_aw = { git = "https://github.com/HakanSeven12/iced_aw.git", branch = "agent/fix-iced-fonts", features = ["menu", "context_menu", "color_picker", "drop_down"], optional = true }
+fontdb = { version = "0.23", optional = true }
+rfd = { version = "0.17", optional = true }
+
+[dev-dependencies]
+interprocess = "2.4"
+fluent-syntax = "0.12"
+
+[patch.crates-io]
+iced_core = { git = "https://github.com/iced-rs/iced.git", rev = "23604ff22ab0aad9e00b9327cb7b8546ed84db39" }
+iced_widget = { git = "https://github.com/iced-rs/iced.git", rev = "23604ff22ab0aad9e00b9327cb7b8546ed84db39" }
+
+
+[profile.dev.package.lisp-core]
+opt-level = 1
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

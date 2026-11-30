@@ -1,0 +1,13 @@
+[plugin]
+id = "opencad.lisp"
+name = "OpenCAD LISP"
+version = "1.0.0"
+description = "OpenCAD LISP runtime with full entity access (all entity types in entget/entmake/entmod), exact vlax-curve geometry, BPOLY/boundary areas, and the OCIDE editor"
+author = "OpenCAD LISP contributors (based on opencad-lisp-and-ide)"
+license = "GPL-3.0-only"
+
+[opencad]
+api_version = 33
+ribbon_order = 150
+command_prefixes = ["OCIDE", "LSP", "LISP", "LSPRUN", "LSPLIST", "LSPRELOAD", "LSPDIR", "LSPERR", "LISPERR", "APPLOAD", "LSPFLUSH"]
+xdata_apps = []

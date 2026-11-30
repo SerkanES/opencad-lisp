@@ -1,0 +1,40 @@
+=============================================================
+ OpenCAD LISP Plugin - Manual Installation Guide
+=============================================================
+
+To manually install this plugin for OpenCAD Studio:
+
+1. Locate or create the plugin directory for your operating system:
+
+   - Windows:
+     %APPDATA%\OpenCADStudio\plugins\opencad.lisp\
+     (Full path: C:\Users\<Username>\AppData\Roaming\OpenCADStudio\plugins\opencad.lisp\)
+
+   - macOS:
+     ~/Library/Application Support/OpenCADStudio/plugins/opencad.lisp/
+
+   - Linux:
+     ~/.config/OpenCADStudio/plugins/opencad.lisp/
+
+2. Copy the contents of this archive into that folder:
+   - plugin.toml
+   - opencad.lisp.dll (or .so on Linux / .dylib on macOS)
+   - opencad_lisp_ide.exe (or binary on Linux / macOS)
+   - INSTALL.txt
+
+3. Start or restart OpenCAD Studio.
+   The plugin will load automatically and appear in the Ribbon and command prompt.
+
+-------------------------------------------------------------
+ Troubleshooting & Compatibility
+-------------------------------------------------------------
+OpenCAD Studio validates plugin API and wire schema compatibility
+at startup. If OpenCAD Studio reports an error (such as an API
+version or wire schema mismatch) or refuses to load the plugin,
+your version of OpenCAD Studio may require an updated release of
+this plugin. 
+
+Please check the repository Releases page:
+https://github.com/SerkanES/opencad-lisp/releases
+to download the matching version for your OpenCAD Studio build.
+=============================================================

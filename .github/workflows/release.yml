@@ -1,0 +1,150 @@
+name: Release Plugin
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to build and attach assets to (leave empty for dry-run)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            ext: dll
+            exe_ext: .exe
+            platform: windows-x86_64
+          - os: windows-latest
+            target: aarch64-pc-windows-msvc
+            ext: dll
+            exe_ext: .exe
+            platform: windows-aarch64
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            ext: so
+            exe_ext: ""
+            platform: linux-x86_64
+          - os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+            ext: so
+            exe_ext: ""
+            platform: linux-aarch64
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            ext: dylib
+            exe_ext: ""
+            platform: macos-aarch64
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            ext: dylib
+            exe_ext: ""
+            platform: macos-x86_64
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y \
+            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libgl1-mesa-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev \
+            libxkbcommon-dev libwayland-dev libfontconfig1-dev libfreetype6-dev
+
+      # 1. Checkout (the LISP engine is part of this repository; the host API
+      #    crate is a git dependency pinned to the OpenCAD Studio release tag)
+      - name: Checkout opencad-lisp
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          path: opencad-lisp
+
+      - name: Redirect deleted HakanSeven12/acadrust URL to hakanaktt/acadrust
+        run: |
+          git config --global url."https://github.com/hakanaktt/acadrust.git".insteadOf "https://github.com/HakanSeven12/acadrust.git"
+          git config --global url."https://github.com/hakanaktt/acadrust".insteadOf "https://github.com/HakanSeven12/acadrust"
+
+      # 2. Setup Rust toolchain
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.platform }}
+          workspaces: opencad-lisp -> target
+
+      # 3. Build release binaries (lean plugin library + standalone IDE GUI)
+      - name: Build release binaries
+        working-directory: opencad-lisp
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            export RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,-rpath,\$ORIGIN -C link-arg=-Wl,-z,origin"
+          fi
+          cargo build --release --target "${{ matrix.target }}" --lib
+          cargo build --release --target "${{ matrix.target }}" --bin opencad_lisp_ide --features ide-gui
+
+      # 4. Stage release assets into a zip bundle and loose assets
+      - name: Stage release package
+        shell: bash
+        run: |
+          mkdir -p bundle
+          mkdir -p dist
+
+          # Copy plugin.toml, INSTALL instructions, and tutorials
+          cp opencad-lisp/plugin.toml bundle/plugin.toml
+          cp opencad-lisp/INSTALL.txt bundle/INSTALL.txt
+          cp opencad-lisp/LICENSE bundle/LICENSE
+          cp -r opencad-lisp/tutorials bundle/tutorials
+
+          RELEASE_DIR="opencad-lisp/target/${{ matrix.target }}/release"
+
+          # Copy plugin library (named for OpenCAD Studio)
+          cp "$RELEASE_DIR"/*opencad_lisp.${{ matrix.ext }} "bundle/opencad.lisp.${{ matrix.ext }}"
+
+          # Copy IDE executable if present
+          if [ -f "$RELEASE_DIR/opencad_lisp_ide${{ matrix.exe_ext }}" ]; then
+            cp "$RELEASE_DIR/opencad_lisp_ide${{ matrix.exe_ext }}" "bundle/opencad_lisp_ide${{ matrix.exe_ext }}"
+          fi
+
+          # Create all-in-one ZIP bundle for this platform: <plugin_id>-<platform>.zip
+          if command -v python >/dev/null 2>&1; then
+            PYTHON=python
+          else
+            PYTHON=python3
+          fi
+          (cd bundle && "$PYTHON" -m zipfile -c "../dist/opencad.lisp-${{ matrix.platform }}.zip" *)
+
+          # Include standalone plugin.toml once (from linux-x86_64) so OpenCAD Studio's Plugin Manager
+          # can inspect release compatibility without parallel upload races on plugin.toml
+          if [ "${{ matrix.platform }}" = "linux-x86_64" ]; then
+            cp opencad-lisp/plugin.toml dist/plugin.toml
+          fi
+
+      # 5. Upload all artifacts to the GitHub Release (on tag pushes or manual tag dispatch)
+      - name: Publish Release Assets
+        if: startsWith(github.ref, 'refs/tags/') || inputs.tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          files: |
+            dist/*
