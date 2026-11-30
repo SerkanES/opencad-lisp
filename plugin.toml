@@ -9,5 +9,5 @@ license = "GPL-3.0-only"
 [opencad]
 api_version = 33
 ribbon_order = 150
-command_prefixes = ["OCIDE", "LSP", "LISP", "LSPRUN", "LSPLIST", "LSPRELOAD", "LSPDIR", "LSPERR", "LISPERR", "APPLOAD", "LSPFLUSH"]
+command_prefixes = ["OCIDE", "LSP", "LISP", "LSPRUN", "LSPLIST", "LSPRELOAD", "LSPDIR", "LSPERR", "LISPERR", "APPLOAD", "LSPFLUSH", "LSPDLG"]
 xdata_apps = []

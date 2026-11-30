@@ -160,6 +160,20 @@ pub fn dispatch_command(host: &mut dyn HostApi, cmd: &str) -> bool {
             }
             true
         }
+        // Internal: re-attach a running LISP command whose dialog was opened
+        // after point/pick input, so the host shows that dialog.
+        "LSPDLG" => {
+            let pending = crate::interactive::PENDING_DIALOG_HANDOFF
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take();
+            if let Some(coordinator) = pending {
+                let proxy = crate::interactive::CoordinatorProxy::attach(coordinator.clone());
+                coordinator.dialog_handoff.store(false, std::sync::atomic::Ordering::SeqCst);
+                host.start_interactive(Box::new(proxy));
+            }
+            true
+        }
         "LSPRELOAD" | "PYRELOAD" => {
             match crate::rust_lisp::ensure_scripts_dir() {
                 Ok(dir) => {

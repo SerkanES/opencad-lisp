@@ -163,6 +163,14 @@ pub struct InteractiveCoordinator {
     pub point_accepts_text: AtomicBool,
     /// Temporary geometry from LISP (oc-highlight, grdraw); shown with every preview frame.
     pub overlay: Mutex<Vec<PreviewWire>>,
+    /// The step being served was answered by point/pick/text/Enter input (not a dialog).
+    pub step_from_input: AtomicBool,
+    /// A dialog opened mid-command is being handed to a fresh host command (LSPDLG).
+    pub dialog_handoff: AtomicBool,
+    /// Number of host-side command proxies serving this session.
+    pub live_proxies: std::sync::atomic::AtomicUsize,
+    /// Weak self reference, used to hand this coordinator to the LSPDLG command.
+    pub self_ref: Mutex<std::sync::Weak<InteractiveCoordinator>>,
     pub modal_dialog: Mutex<Option<ocs_plugin_api::dialog::DialogDef>>,
     pub pending_panel_updates: Mutex<Vec<(String, std::collections::HashMap<String, ocs_plugin_api::dialog::DialogValue>)>>,
     pub queued_commands: Mutex<Vec<String>>,
@@ -198,6 +206,10 @@ impl InteractiveCoordinator {
             rubber_band: Mutex::new(RubberBandSpec::None),
             point_accepts_text: AtomicBool::new(false),
             overlay: Mutex::new(Vec::new()),
+            step_from_input: AtomicBool::new(false),
+            dialog_handoff: AtomicBool::new(false),
+            live_proxies: std::sync::atomic::AtomicUsize::new(0),
+            self_ref: Mutex::new(std::sync::Weak::new()),
             modal_dialog: Mutex::new(None),
             pending_panel_updates: Mutex::new(Vec::new()),
             queued_commands: Mutex::new(Vec::new()),
@@ -230,6 +242,7 @@ impl InteractiveCoordinator {
     }
 
     pub fn handle_dialog_response(&self, response: ocs_plugin_api::dialog::DialogResponse) -> CommandStep {
+        self.step_from_input.store(false, Ordering::SeqCst);
         if self.is_done() || self.get_error().is_some() {
             return CommandStep::Cancel;
         }
@@ -528,6 +541,22 @@ impl InteractiveCoordinator {
             return CommandStep::Cancel;
         }
 
+        // The host shows a plugin dialog only when a command starts or after a
+        // dialog closes. A dialog requested after point/pick/text input is handed
+        // to a fresh host command (LSPDLG) that re-attaches this session.
+        if matches!(res, Ok(WorkerInteractiveState::WaitingForInput))
+            && self.step_from_input.swap(false, Ordering::SeqCst)
+            && self.get_modal_dialog().is_some()
+        {
+            self.dialog_handoff.store(true, Ordering::SeqCst);
+            dbg_trace("wait_for_step: handing the dialog to a new host command (LSPDLG)");
+            // `self` lives in an Arc owned by the proxies; hand that Arc over.
+            if let Some(arc) = self.self_ref.lock().ok().and_then(|w| w.upgrade()) {
+                *PENDING_DIALOG_HANDOFF.lock().unwrap_or_else(|e| e.into_inner()) = Some(arc);
+            }
+            return CommandStep::Dispatch("LSPDLG".to_string());
+        }
+
         match res {
             Ok(WorkerInteractiveState::WaitingForInput) => {
                 let mut entities = self.pending_entities.lock().unwrap_or_else(|e| e.into_inner());
@@ -588,6 +617,7 @@ impl InteractiveCoordinator {
     }
 
     pub fn handle_point(&self, pt: [f64; 3]) -> CommandStep {
+        self.step_from_input.store(true, Ordering::SeqCst);
         dbg_trace(&format!("handle_point: called with pt={:?}", pt));
         if self.is_done() || self.get_error().is_some() {
             dbg_trace(&format!("handle_point: early cancel, is_done={}, error={:?}", self.is_done(), self.get_error()));
@@ -679,6 +709,7 @@ impl InteractiveCoordinator {
     }
 
     pub fn handle_object_pick(&self, handle: Handle, pt: [f64; 3]) -> CommandStep {
+        self.step_from_input.store(true, Ordering::SeqCst);
         dbg_trace(&format!("handle_object_pick: called with handle={:X}, pt={:?}", handle.value(), pt));
         if self.is_done() || self.get_error().is_some() {
             dbg_trace("handle_object_pick: is_done or error, returning Cancel");
@@ -772,6 +803,7 @@ impl InteractiveCoordinator {
     }
 
     pub fn handle_enter(&self) -> CommandStep {
+        self.step_from_input.store(true, Ordering::SeqCst);
         dbg_trace("handle_enter: called");
         if self.is_done() || self.get_error().is_some() {
             dbg_trace("handle_enter: is_done or error, returning Cancel");
@@ -827,6 +859,7 @@ impl InteractiveCoordinator {
     }
 
     pub fn handle_text_input(&self, text: &str) -> CommandStep {
+        self.step_from_input.store(true, Ordering::SeqCst);
         dbg_trace(&format!("handle_text_input: called with text={:?}", text));
         if self.is_done() || self.get_error().is_some() {
             return CommandStep::Cancel;
@@ -866,6 +899,20 @@ impl InteractiveCoordinator {
 }
 
 pub struct CoordinatorProxy(pub Arc<InteractiveCoordinator>);
+
+/// Coordinator whose mid-command dialog waits for the LSPDLG command (any thread).
+pub static PENDING_DIALOG_HANDOFF: Mutex<Option<Arc<InteractiveCoordinator>>> = Mutex::new(None);
+
+impl CoordinatorProxy {
+    /// A host-side command serving `coordinator`; several may exist during a dialog hand-off.
+    pub fn attach(coordinator: Arc<InteractiveCoordinator>) -> Self {
+        coordinator.live_proxies.fetch_add(1, Ordering::SeqCst);
+        if let Ok(mut w) = coordinator.self_ref.lock() {
+            *w = Arc::downgrade(&coordinator);
+        }
+        Self(coordinator)
+    }
+}
 
 impl InteractiveCommand for CoordinatorProxy {
     fn prompt(&self) -> String {
@@ -920,6 +967,11 @@ impl InteractiveCommand for CoordinatorProxy {
 
 impl Drop for CoordinatorProxy {
     fn drop(&mut self) {
+        let remaining = self.0.live_proxies.fetch_sub(1, Ordering::SeqCst).saturating_sub(1);
+        if remaining > 0 || self.0.dialog_handoff.load(Ordering::SeqCst) {
+            // another host command serves (or is about to serve) this session
+            return;
+        }
         if !self.0.is_done() {
             let tx = self.0.tx.lock().unwrap_or_else(|e| e.into_inner());
             let _ = tx.send(InteractiveResponse::Cancelled);
@@ -965,7 +1017,7 @@ impl LispInteractiveBridge {
             next_offset: AtomicU64::new(0),
             doc_snapshot: snapshot_arc,
         });
-        (bridge, Box::new(CoordinatorProxy(coordinator)))
+        (bridge, Box::new(CoordinatorProxy::attach(coordinator)))
     }
 
     pub fn new_with_dialog(
@@ -994,7 +1046,7 @@ impl LispInteractiveBridge {
             next_offset: AtomicU64::new(0),
             doc_snapshot: snapshot_arc,
         });
-        (bridge, Box::new(CoordinatorProxy(coordinator)))
+        (bridge, Box::new(CoordinatorProxy::attach(coordinator)))
     }
 
     pub fn query_layer_locked(&self, layer_name: &str) -> bool {
@@ -1218,6 +1270,16 @@ impl LispInteractiveBridge {
                     let _ = resp_tx.send(resp);
                 }
                 Ok(InteractiveResponse::Dialog(resp)) => break resp,
+                // Input left over from the previous prompt (e.g. the click that
+                // picked an object) is not an answer to the dialog: skip it.
+                Ok(InteractiveResponse::Point(_))
+                | Ok(InteractiveResponse::Text(_))
+                | Ok(InteractiveResponse::Enter)
+                | Ok(InteractiveResponse::EntityPick { .. })
+                | Ok(InteractiveResponse::Selection(_)) => {
+                    dbg_trace("show_dialog_interactive: ignoring stale input while the dialog is open");
+                    continue;
+                }
                 _ => break ocs_plugin_api::dialog::DialogResponse::Cancelled,
             }
         };
